@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flashlight Controller</title>
+    <style>
+        /* Modern, Dark UI Styling */
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            text-align: center;
+        }
+
+        h1 {
+            font-weight: 300;
+            letter-spacing: 2px;
+            margin-bottom: 40px;
+        }
+
+        /* The Big Power Button */
+        #torch-btn {
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            border: none;
+            background-color: #333;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Icon styling */
+        #torch-icon {
+            font-size: 60px;
+            color: #555;
+            transition: color 0.3s ease;
+        }
+
+        /* Active State (ON) */
+        #torch-btn.active {
+            background-color: #ffcc00;
+            box-shadow: 0 0 60px rgba(255, 204, 0, 0.6);
+        }
+
+        #torch-btn.active #torch-icon {
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+        }
+
+        /* Status Text */
+        #status {
+            margin-top: 30px;
+            color: #888;
+            font-size: 14px;
+        }
+
+        /* Error message styling */
+        .error {
+            color: #ff4444;
+            margin-top: 10px;
+            max-width: 80%;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>TORCH APP</h1>
+
+    <button id="torch-btn" aria-label="Toggle Flashlight">
+        <span id="torch-icon">⚡</span>
+    </button>
+
+    <p id="status">Tap to turn ON</p>
+
+    <script>
+        // DOM Elements
+        const btn = document.getElementById('torch-btn');
+        const statusTxt = document.getElementById('status');
+        
+        // State variables
+        let track = null;
+        let isFlashOn = false;
+
+        // Main Toggle Function
+        async function toggleFlashlight() {
+            if (track) {
+                // If we already have the camera track, just toggle the setting
+                isFlashOn = !isFlashOn;
+                await applyTorchMode(isFlashOn);
+            } else {
+                // First time click: Request Camera Access
+                statusTxt.textContent = "Requesting camera access...";
+                try {
+                    // Request video stream with back camera (environment)
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            facingMode: "environment"
+                        }
+                    });
+
+                    // Get the video track from the stream
+                    track = stream.getVideoTracks()[0];
+
+                    // Check if device supports torch
+                    const capabilities = track.getCapabilities();
+                    if (!capabilities.torch) {
+                        statusTxt.textContent = "⚠️ Flashlight not supported on this device.";
+                        // Stop the stream since we can't use it
+                        track.stop();
+                        track = null;
+                        return;
+                    }
+
+                    // Turn it on immediately
+                    isFlashOn = true;
+                    await applyTorchMode(true);
+                    
+                } catch (err) {
+                    console.error(err);
+                    statusTxt.textContent = "🚫 Access denied or no camera found.";
+                    statusTxt.classList.add("error");
+                }
+            }
+            updateUI();
+        }
+
+        // Apply the advanced constraint to turn torch on/off
+        async function applyTorchMode(enable) {
+            if (!track) return;
+            try {
+                await track.applyConstraints({
+                    advanced: [{ torch: enable }]
+                });
+            } catch (err) {
+                console.error("Torch failed:", err);
+                statusTxt.textContent = "Error controlling flashlight.";
+            }
+        }
+
+        // Update Button Styles
+        function updateUI() {
+            if (isFlashOn) {
+                btn.classList.add('active');
+                statusTxt.textContent = "Flashlight is ON";
+            } else {
+                btn.classList.remove('active');
+                statusTxt.textContent = "Tap to turn ON";
+            }
+        }
+
+        // Add Event Listener
+        btn.addEventListener('click', toggleFlashlight);
+
+        // Cleanup when page is closed
+        window.addEventListener('beforeunload', () => {
+            if (track) {
+                track.stop();
+            }
+        });
+    </script>
+</body>
+</html>
